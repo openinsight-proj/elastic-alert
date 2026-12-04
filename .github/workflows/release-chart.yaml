@@ -8,10 +8,11 @@ jobs:
   release:
     permissions:
       contents: write
+      packages: write
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
@@ -21,9 +22,9 @@ jobs:
           git config user.email "$GITHUB_ACTOR@users.noreply.github.com"
 
       - name: Install Helm
-        uses: azure/setup-helm@v3.1
+        uses: azure/setup-helm@v4.3.1
         with:
-          version: v3.4.1
+          version: v3.18.5
 
       - name: Release Helm Chart
         uses: helm/chart-releaser-action@v1.5.0
@@ -32,3 +33,20 @@ jobs:
         env:
           CR_TOKEN: "${{ secrets.ACTIONS_TOKEN }}"
 
+      - name: Publish Helm Chart to GHCR
+        shell: bash
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+        run: |
+          shopt -s nullglob
+          packages=(.cr-release-packages/elastic-alert-*.tgz)
+          if (( ${#packages[@]} == 0 )); then
+            echo "No new Elastic Alert chart to publish to GHCR."
+            exit 0
+          fi
+
+          registry_owner=$(printf '%s' "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')
+          printf '%s\n' "$GHCR_TOKEN" | helm registry login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          for package in "${packages[@]}"; do
+            helm push "$package" "oci://ghcr.io/$registry_owner/charts"
+          done
