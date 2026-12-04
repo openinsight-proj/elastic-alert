@@ -40,16 +40,6 @@ jobs:
         run: |
           shopt -s nullglob
           packages=(.cr-release-packages/elastic-alert-*.tgz)
-          if (( ${#packages[@]} == 0 && GITHUB_RUN_ATTEMPT > 1 )); then
-            # The first attempt may have published the GitHub Release before GHCR failed.
-            chart_version=$(helm show chart helm-chart/elastic-alert | awk '/^version:/ { print $2 }')
-            release_tag="elastic-alert-$chart_version"
-            if [[ "$(git rev-parse --verify --quiet "refs/tags/$release_tag^{commit}")" == "$GITHUB_SHA" ]]; then
-              archive="$release_tag.tgz"
-              gh release download "$release_tag" --repo "$GITHUB_REPOSITORY" --pattern "$archive" --dir "$RUNNER_TEMP"
-              packages=("$RUNNER_TEMP/$archive")
-            fi
-          fi
           if (( ${#packages[@]} == 0 )); then
             echo "No new Elastic Alert chart to publish to GHCR."
             exit 0
