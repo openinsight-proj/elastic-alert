@@ -36,17 +36,27 @@ jobs:
       - name: Publish Helm Chart to GHCR
         shell: bash
         env:
-          GHCR_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           shopt -s nullglob
           packages=(.cr-release-packages/elastic-alert-*.tgz)
+          if (( ${#packages[@]} == 0 && GITHUB_RUN_ATTEMPT > 1 )); then
+            # The first attempt may have published the GitHub Release before GHCR failed.
+            chart_version=$(helm show chart helm-chart/elastic-alert | awk '/^version:/ { print $2 }')
+            release_tag="elastic-alert-$chart_version"
+            if [[ "$(git rev-parse --verify --quiet "refs/tags/$release_tag^{commit}")" == "$GITHUB_SHA" ]]; then
+              archive="$release_tag.tgz"
+              gh release download "$release_tag" --repo "$GITHUB_REPOSITORY" --pattern "$archive" --dir "$RUNNER_TEMP"
+              packages=("$RUNNER_TEMP/$archive")
+            fi
+          fi
           if (( ${#packages[@]} == 0 )); then
             echo "No new Elastic Alert chart to publish to GHCR."
             exit 0
           fi
 
           registry_owner=$(printf '%s' "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')
-          printf '%s\n' "$GHCR_TOKEN" | helm registry login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          printf '%s\n' "$GH_TOKEN" | helm registry login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
           for package in "${packages[@]}"; do
             helm push "$package" "oci://ghcr.io/$registry_owner/charts"
           done
